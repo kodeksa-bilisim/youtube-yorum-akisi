@@ -45,6 +45,18 @@
     return url.searchParams.get("v");
   }
 
+  // Bildirim panelinde sayfa adresi videoyu göstermez; kimlikleri yorumun tarih bağlantısından al
+  function getCommentLinkInfo(commentEl) {
+    const href = commentEl?.querySelector("#published-time-text a[href], a#published-time-text[href]")?.href;
+    if (!href) return { videoId: null, commentId: null };
+    const url = new URL(href, window.location.origin);
+    const shortsId = url.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{11})/)?.[1];
+    return {
+      videoId: url.searchParams.get("v") || shortsId || null,
+      commentId: url.searchParams.get("lc")?.split(".")[0] || null,
+    };
+  }
+
   function setStatus(text, color = "#999") {
     const statusEl = document.getElementById("ytf-status-text");
     if (!statusEl) return;
@@ -326,13 +338,13 @@
     }
   }
 
-  async function innerTubeNext(payload) {
+  async function innerTubePost(endpoint, payload) {
     const apiKey = window.ytcfg?.get("INNERTUBE_API_KEY");
     const context = window.ytcfg?.get("INNERTUBE_CONTEXT");
     if (!apiKey || !context) throw new Error("YouTube oturum bilgisi bulunamadı.");
 
     const res = await origFetch(
-      `https://www.youtube.com/youtubei/v1/next?key=${apiKey}&prettyPrint=false`,
+      `https://www.youtube.com/youtubei/v1/${endpoint}?key=${apiKey}&prettyPrint=false`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -344,8 +356,12 @@
     return res.json();
   }
 
-  async function getInitialCommentsToken(videoId) {
-    const json = await innerTubeNext({ videoId });
+  function innerTubeNext(payload) {
+    return innerTubePost("next", payload);
+  }
+
+  async function getInitialCommentsToken(videoId, params) {
+    const json = await innerTubeNext(params ? { videoId, params } : { videoId });
     let token = null;
 
     const panels = json.engagementPanels || [];
@@ -381,9 +397,35 @@
   }
 
   // --- 3. KATMAN: API ÜZERİNDEN İLGİLİ YORUMUN GERÇEK TOKEN'INI BUL ---
+  // Yorumun kalıcı bağlantısını açar; YouTube bu durumda ilgili zinciri ilk sayfada döndürür
+  async function findThreadTokensViaPermalink(videoId, commentId) {
+    try {
+      const resolved = await innerTubePost("navigation/resolve_url", {
+        url: `https://www.youtube.com/watch?v=${videoId}&lc=${commentId}`,
+      });
+      const params = resolved.endpoint?.watchEndpoint?.params;
+      if (!params) return [];
+
+      const token = await getInitialCommentsToken(videoId, params);
+      if (!token) return [];
+
+      const { threads } = extractThreadItems(await innerTubeNext({ continuation: token }));
+      return threads.find((t) => t.root.id === commentId)?.replyTokens || [];
+    } catch (err) {
+      console.warn("[YT Yorum Akışı] Kalıcı bağlantı çözülemedi", err);
+      return [];
+    }
+  }
+
   async function findThreadTokensViaApi(rootData) {
-    const videoId = getCurrentVideoId();
+    const videoId = rootData.videoId || getCurrentVideoId();
     if (!videoId) return [];
+
+    if (rootData.id && rootData.id !== "root") {
+      setStatus("Yorumun yanıtları aranıyor...");
+      const linkedTokens = await findThreadTokensViaPermalink(videoId, rootData.id);
+      if (linkedTokens.length > 0) return linkedTokens;
+    }
 
     const targetSig = makeSig(rootData.author, rootData.text);
     let nextToken = await getInitialCommentsToken(videoId);
@@ -840,7 +882,7 @@
     domFallbackReplies = []
   ) {
     onlyMyDialog = autoMyDialog && Boolean(getMyHandle());
-    const cacheKey = `${getCurrentVideoId()}_${makeSig(rootData.author, rootData.text)}`;
+    const cacheKey = `${rootData.videoId || getCurrentVideoId()}_${makeSig(rootData.author, rootData.text)}`;
 
     createModal({
       titleText: "Yorum Akışı",
@@ -1144,10 +1186,13 @@
         e.preventDefault();
         e.stopPropagation();
 
+        const linkInfo = getCommentLinkInfo(mainComment);
         const rootData = {
+          videoId: linkInfo.videoId,
           id:
             mainComment?.data?.commentId ||
             mainComment?.__data?.data?.commentId ||
+            linkInfo.commentId ||
             "root",
           author: mainComment?.querySelector("#author-text")?.textContent?.trim() || "Ana Yorum",
           text: mainComment?.querySelector("#content-text")?.textContent?.trim() || "",

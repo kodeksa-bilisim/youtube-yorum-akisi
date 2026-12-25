@@ -26,6 +26,12 @@
     return String(str || "").trim().toLowerCase().replace(/^@/, "");
   }
 
+  // Metindeki @etiketleri tam kullanıcı adı olarak döndürür (cümle sonu noktası hariç)
+  function getMentions(text) {
+    const found = String(text || "").match(/@[\p{L}\p{M}\p{N}_.\-·]+/gu) || [];
+    return new Set(found.map((m) => normHandle(m).replace(/\.+$/, "")));
+  }
+
   function makeSig(author, text) {
     return `${normHandle(author)}|${String(text || "").replace(/\s+/g, " ").trim().slice(0, 60).toLowerCase()}`;
   }
@@ -643,7 +649,7 @@
   }
 
   function createCommentCardElement(item, myHandleNoAt, isDimContext = false, childCount = 0, onToggleBranch = null) {
-    const isMine = myHandleNoAt && normHandle(item.author).includes(myHandleNoAt);
+    const isMine = myHandleNoAt && normHandle(item.author) === myHandleNoAt;
     const card = document.createElement("div");
     card.className = "ytf-card";
     if (item.isRoot) card.classList.add("ytf-root");
@@ -719,9 +725,8 @@
     const interactedUsers = new Set();
     if (onlyMyDialog && myHandleNoAt) {
       for (const c of all) {
-        if (normHandle(c.author).includes(myHandleNoAt)) {
-          const mentions = c.text.match(/@[\w.\-ğüşöçıİĞÜŞÖÇ]+/g) || [];
-          mentions.forEach((m) => interactedUsers.add(normHandle(m)));
+        if (normHandle(c.author) === myHandleNoAt) {
+          getMentions(c.text).forEach((m) => interactedUsers.add(m));
         }
       }
     }
@@ -731,16 +736,8 @@
     function matchesFilter(c) {
       if (onlyMyDialog && myHandleNoAt) {
         const aLow = normHandle(c.author);
-        const tLow = c.text.toLowerCase();
-        let ok = aLow.includes(myHandleNoAt) || tLow.includes("@" + myHandleNoAt);
-        if (!ok) {
-          for (const u of interactedUsers) {
-            if (aLow.includes(u)) {
-              ok = true;
-              break;
-            }
-          }
-        }
+        const ok =
+          aLow === myHandleNoAt || getMentions(c.text).has(myHandleNoAt) || interactedUsers.has(aLow);
         if (!ok && !c.isRoot) return false;
       }
 
@@ -1017,8 +1014,8 @@
           scannedThreads++;
 
           let isMatch =
-            normHandle(t.root.author).includes(myHandleNoAt) ||
-            t.root.text.toLowerCase().includes("@" + myHandleNoAt);
+            normHandle(t.root.author) === myHandleNoAt ||
+            getMentions(t.root.text).has(myHandleNoAt);
 
           let matchedReplySnippet = "";
 
@@ -1036,8 +1033,8 @@
               extractCommentsMap(rJson, rMap);
               for (const c of rMap.values()) {
                 if (
-                  normHandle(c.author).includes(myHandleNoAt) ||
-                  c.text.toLowerCase().includes("@" + myHandleNoAt)
+                  normHandle(c.author) === myHandleNoAt ||
+                  getMentions(c.text).has(myHandleNoAt)
                 ) {
                   isMatch = true;
                   matchedReplySnippet = `${c.author}: ${c.text}`;

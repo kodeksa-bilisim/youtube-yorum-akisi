@@ -1,8 +1,8 @@
-# YouTube Yorum Akışı (YouTube Comment Flow)
+# Yorum Akışı – YouTube için
 
 YouTube'da bir yoruma cevap geldiğinde *"Bundan önce ne yazmıştık?"* diye geriye dönüp bakmak neredeyse imkansızdır. Onlarca kapalı **"Daha fazla yanıt göster"** butonu, sayfa zıplamaları ve kaybolan diyalog silsileleri yüzünden tartışmayı takip etmek işkenceye döner.
 
-**YouTube Yorum Akışı**, bu sorunu çözmek için geliştirilmiş hafif ve açık kaynaklı bir Chrome eklentisidir.
+**Yorum Akışı – YouTube için**, bu sorunu çözmek için geliştirilmiş hafif ve açık kaynaklı bir Chrome eklentisidir.
 
 ## Özellikler
 
@@ -38,3 +38,7 @@ git archive --format=zip -o dist/yorum-akisi.zip HEAD manifest.json content.js s
 ```
 
 Yeni sürümlerde önce `manifest.json` içindeki `version` değerini artırın. Başvuru metinleri ve görseller `store/` klasöründedir.
+
+## Lisans
+
+[MIT](LICENSE)

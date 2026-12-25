@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "YouTube Yorum Akışı",
+  "name": "Yorum Akışı – YouTube için",
   "version": "1.0",
   "description": "YouTube yorum zincirlerini kapalı yanıtlarla birlikte tek panelde kronolojik gösterir.",
   "homepage_url": "https://github.com/kodeksa-bilisim/youtube-yorum-akisi",
